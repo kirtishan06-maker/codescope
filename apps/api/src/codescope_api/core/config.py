@@ -1,6 +1,7 @@
 """Typed application settings loaded from environment variables."""
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Annotated, Literal
 
 from pydantic import Field, field_validator, model_validator
@@ -31,6 +32,25 @@ class Settings(BaseSettings):
         default_factory=lambda: ["http://localhost:3000"],
     )
     cors_allow_credentials: bool = False
+
+    codescope_workspace_root: Path | None = None
+    ingestion_max_files: int = Field(default=5000, ge=1, le=100_000)
+    ingestion_max_file_size_bytes: int = Field(default=1_048_576, ge=1, le=104_857_600)
+    ingestion_max_depth: int = Field(default=25, ge=0, le=200)
+    ingestion_max_entries_scanned: int = Field(default=25_000, ge=1, le=500_000)
+
+    @field_validator("codescope_workspace_root", mode="before")
+    @classmethod
+    def parse_workspace_root(cls, value: object) -> Path | None:
+        """Treat empty workspace strings as unset."""
+        if value is None:
+            return None
+        if isinstance(value, Path):
+            return value
+        if isinstance(value, str):
+            stripped = value.strip()
+            return Path(stripped) if stripped else None
+        raise ValueError("CODESCOPE_WORKSPACE_ROOT must be a filesystem path or empty.")
 
     @field_validator("cors_origins", mode="before")
     @classmethod
