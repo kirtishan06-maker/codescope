@@ -1,0 +1,68 @@
+"""Typed application settings loaded from environment variables."""
+
+from functools import lru_cache
+from typing import Annotated, Literal
+
+from pydantic import Field, field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Configuration for the CodeScope API service."""
+
+    model_config = SettingsConfigDict(
+        env_file=("../../.env", ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    app_name: str = "CodeScope API"
+    service_name: str = "codescope-api"
+    app_version: str = "0.1.0"
+
+    codescope_env: Literal["development", "test", "production"] = "development"
+    codescope_log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+
+    api_host: str = "127.0.0.1"
+    api_port: int = Field(default=8000, ge=1, le=65535)
+
+    cors_origins: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["http://localhost:3000"],
+    )
+    cors_allow_credentials: bool = False
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def parse_cors_origins(cls, value: object) -> list[str]:
+        """Accept either a list of origins or a comma-separated string."""
+        if isinstance(value, str):
+            stripped = value.strip()
+            if not stripped:
+                return []
+            if stripped.startswith("["):
+                import json
+
+                parsed = json.loads(stripped)
+                if not isinstance(parsed, list) or not all(
+                    isinstance(item, str) for item in parsed
+                ):
+                    raise ValueError("CORS_ORIGINS JSON value must be a list of strings.")
+                return [item.strip() for item in parsed if item.strip()]
+            return [origin.strip() for origin in stripped.split(",") if origin.strip()]
+        if isinstance(value, list) and all(isinstance(item, str) for item in value):
+            return [item.strip() for item in value if item.strip()]
+        raise ValueError("CORS_ORIGINS must be a list of strings or a comma-separated string.")
+
+    @model_validator(mode="after")
+    def validate_cors_security(self) -> "Settings":
+        """Reject insecure wildcard CORS combined with credentials."""
+        if self.cors_allow_credentials and "*" in self.cors_origins:
+            raise ValueError("Wildcard CORS origin '*' cannot be combined with allow_credentials.")
+        return self
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Return cached application settings."""
+    return Settings()
