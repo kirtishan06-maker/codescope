@@ -1,0 +1,47 @@
+# Environment & Secrets (never commit real credentials or local overrides)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+
+# Python (apps/api)
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node.js / Next.js (apps/web)
+node_modules/
+.next/
+out/
+dist/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+npm-debug.log*
+
+# Local ingestion workspaces & runtime data (never commit analyzed untrusted repos)
+data/
+.codescope/
+*.db
+*.sqlite
+*.sqlite3
+
+# Logs & OS / Editor files
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
