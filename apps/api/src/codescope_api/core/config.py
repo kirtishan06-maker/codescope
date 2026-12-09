@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     app_name: str = "CodeScope API"
     service_name: str = "codescope-api"
     app_version: str = "0.1.0"
+    database_url: str | None = None
 
     codescope_env: Literal["development", "test", "production"] = "development"
     codescope_log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
