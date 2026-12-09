@@ -328,7 +328,7 @@ def test_analyze_api_requires_workspace() -> None:
 
     response = client.post(
         "/api/v1/repositories/analyze",
-        json={"path": "/tmp/whatever"},
+        json={"path": "nonexistent-repository-for-test"},
     )
     assert response.status_code == 503
 
