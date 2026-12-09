@@ -67,25 +67,56 @@ export interface ImpactResult {
 
 const object = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const string = (v: unknown): v is string => typeof v === "string";
+const number = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const boolean = (v: unknown): v is boolean => typeof v === "boolean";
 const stringArray = (v: unknown): v is string[] => Array.isArray(v) && v.every(string);
+const numericRecord = (v: unknown): v is Record<string, number> => object(v) && Object.values(v).every(number);
 
+function isParsedImport(v: unknown): v is ParsedImport {
+  return object(v) && string(v.module) && stringArray(v.names) &&
+    (v.alias === null || string(v.alias)) && string(v.kind) && string(v.language) &&
+    string(v.relative_path) && number(v.start_line) && number(v.end_line) &&
+    boolean(v.is_relative) && boolean(v.is_type_only);
+}
+function isParsedFile(v: unknown): v is ParsedFile {
+  return object(v) && string(v.relative_path) && string(v.language) &&
+    number(v.size_bytes) && Array.isArray(v.symbols) && Array.isArray(v.imports) &&
+    v.imports.every(isParsedImport) && Array.isArray(v.diagnostics) &&
+    boolean(v.parse_ok) && boolean(v.has_syntax_errors);
+}
 export function isRepositoryAnalysis(v: unknown): v is RepositoryAnalysis {
-  if (!object(v) || !string(v.root_name) || !Array.isArray(v.files) || !object(v.summary)) return false;
+  if (!object(v) || !string(v.root_name) || !Array.isArray(v.files) ||
+      !v.files.every(isParsedFile) || !object(v.summary) || !Array.isArray(v.diagnostics)) return false;
   const s = v.summary;
-  return ["total_files", "analyzed_files", "skipped_files", "total_symbols", "total_imports", "total_diagnostics", "files_with_syntax_errors"].every(k => typeof s[k] === "number")
-    && v.files.every(f => object(f) && string(f.relative_path) && string(f.language) && Array.isArray(f.imports));
+  return ["total_files", "analyzed_files", "skipped_files", "total_symbols", "total_imports",
+    "total_diagnostics", "files_with_syntax_errors"].every(k => number(s[k])) &&
+    numericRecord(s.languages) && numericRecord(s.symbol_kinds);
+}
+function isGraphNode(v: unknown): boolean {
+  return object(v) && string(v.id) && string(v.kind) && string(v.label) &&
+    (v.path === undefined || v.path === null || string(v.path));
+}
+function isGraphEdge(v: unknown): boolean {
+  return object(v) && string(v.source) && string(v.target) && string(v.kind) && string(v.confidence);
+}
+function stringMatrix(v: unknown): v is string[][] {
+  return Array.isArray(v) && v.every(stringArray);
 }
 export function isGraphResult(v: unknown): v is GraphResult {
-  return object(v) && Array.isArray(v.nodes) && Array.isArray(v.edges)
-    && Array.isArray(v.strongly_connected_components) && Array.isArray(v.cycles)
-    && stringArray(v.topological_order) && stringArray(v.cyclic_residual);
+  return object(v) && Array.isArray(v.nodes) && v.nodes.every(isGraphNode) &&
+    Array.isArray(v.edges) && v.edges.every(isGraphEdge) &&
+    stringMatrix(v.strongly_connected_components) && stringMatrix(v.cycles) &&
+    stringArray(v.topological_order) && stringArray(v.cyclic_residual);
+}
+function isImpactedFile(v: unknown): boolean {
+  return object(v) && string(v.path) && number(v.distance) && boolean(v.direct);
 }
 export function isImpactResult(v: unknown): v is ImpactResult {
-  return object(v) && stringArray(v.changed_files) && Array.isArray(v.impacted_files)
-    && ["direct_count", "transitive_count", "total_impacted", "max_depth_reached", "risk_score"].every(k => typeof v[k] === "number")
-    && string(v.risk_level) && stringArray(v.risk_factors) && typeof v.truncated === "boolean";
+  return object(v) && stringArray(v.changed_files) && Array.isArray(v.impacted_files) &&
+    v.impacted_files.every(isImpactedFile) &&
+    ["direct_count", "transitive_count", "total_impacted", "max_depth_reached", "risk_score"].every(k => number(v[k])) &&
+    string(v.risk_level) && stringArray(v.risk_factors) && typeof v.truncated === "boolean";
 }
-
 export function analyzeRepository(path: string, options?: RequestOptions): Promise<ApiResult<RepositoryAnalysis>> {
   return requestJson("/api/v1/repositories/analyze", isRepositoryAnalysis, {
     ...options, method: "POST", body: { path },
@@ -104,7 +135,7 @@ function normalizePath(path: string): string {
 }
 
 function importCandidates(file: ParsedFile, imp: ParsedImport, known: Set<string>): string[] {
-  let modulePath = imp.module.replace(/\\/g, "/");
+  const modulePath = imp.module.replace(/\\/g, "/");
   const sourceDir = file.relative_path.includes("/") ? file.relative_path.slice(0, file.relative_path.lastIndexOf("/")) : "";
   let base: string;
   if (imp.language.toLowerCase() === "python" && /^\.*/.test(modulePath) && modulePath.startsWith(".")) {
@@ -162,4 +193,12 @@ export function analyzeImpact(analysis: RepositoryAnalysis, changedFiles: string
     timeoutMs: options?.timeoutMs ?? 60000,
   });
 }
+
+
+
+
+
+
+
+
 

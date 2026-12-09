@@ -46,9 +46,25 @@ export function RepositoryWorkbench({ mode }: { mode: Mode }) {
 
   useEffect(() => {
     const saved = readWorkspace();
-    if (saved) { setPath(saved.path); setAnalysis(saved.analysis); }
+    if (saved) {
+      // Restoring persisted tab state is intentional; this effect synchronizes with sessionStorage.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setPath(saved.path);
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setAnalysis(saved.analysis);
+    }
   }, []);
 
+  function clearWorkspace() {
+    try { sessionStorage.removeItem(STORAGE_KEY); } catch { /* Storage may be unavailable. */ }
+    setPath("");
+    setAnalysis(null);
+    setGraph(null);
+    setImpact(null);
+    setChanged("");
+    setError("");
+    setNotice("Workspace cleared for this browser tab.");
+  }
   const diagnostics = useMemo(() => analysis?.files.reduce((sum, f) => sum + f.diagnostics.length, 0) ?? 0, [analysis]);
 
   async function runRepositoryAnalysis(event: FormEvent) {
@@ -58,6 +74,7 @@ export function RepositoryWorkbench({ mode }: { mode: Mode }) {
     try {
       const result = await analyzeRepository(path.trim());
       if (!result.ok) { setError(result.message); return; }
+      setGraph(null); setImpact(null); setChanged("");
       setAnalysis(result.data);
       saveWorkspace(path.trim(), result.data);
       setNotice("Repository analysis completed and saved for this browser tab.");
@@ -123,6 +140,7 @@ export function RepositoryWorkbench({ mode }: { mode: Mode }) {
         <Stat label="Diagnostics" value={diagnostics} />
       </div>
       <p className="mt-3 break-all text-xs text-slate-500">{path}</p>
+      <button type="button" onClick={clearWorkspace} disabled={busy} className="mt-3 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 disabled:opacity-50">Clear workspace</button>
       {mode === "repositories" && <div className="mt-4 flex flex-wrap gap-3"><Link href="/dependencies" className="rounded-lg border px-4 py-2 text-sm dark:border-slate-700">Explore dependencies â†’</Link><Link href="/impact" className="rounded-lg border px-4 py-2 text-sm dark:border-slate-700">Run impact analysis â†’</Link></div>}
     </Panel>}
 
@@ -157,4 +175,10 @@ export function RepositoryWorkbench({ mode }: { mode: Mode }) {
     </Panel>}
   </div>;
 }
+
+
+
+
+
+
 
