@@ -2,7 +2,7 @@
 
 CodeScope is a repository intelligence and change-impact analysis platform. It analyzes source repositories, extracts symbols and dependencies using syntax-aware parsing, constructs typed dependency graphs, computes deterministic change-impact paths and explainable code metrics, and layers evidence-grounded AI explanations on top of verified static analysis.
 
-> **Current Status:** Repository hygiene and monorepo boundaries initialized (Step 1 of Foundation). Backend (`apps/api`) and frontend (`apps/web`) applications are not scaffolded yet.
+> **Current Status:** Milestones 1–5 complete. Monorepo foundation, FastAPI backend, Next.js dashboard, secure repository inventory, and Tree-sitter parsing with symbol/import extraction (Python, JavaScript, TypeScript, TSX) are implemented. Next: dependency graph (Milestone 6).
 
 ## Monorepo Structure
 

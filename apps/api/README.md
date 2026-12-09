@@ -79,3 +79,31 @@ ruff format --check .
 # Static type checking
 mypy
 ```
+
+## Milestone 5 — Tree-sitter Parsing & Symbol Extraction
+
+The parsing subsystem lives under `src/codescope_api/parsing/` and supports:
+
+- **Languages:** Python, JavaScript, JSX, TypeScript, TSX
+- **Symbols:** modules, classes, functions, methods, interfaces, type aliases, enums
+- **Imports:** default, named, namespace, side-effect, relative, star, dynamic (`import()` / `require`)
+- **Resilience:** Tree-sitter error recovery — one malformed file does not stop analysis of others
+
+### Analyze endpoint
+
+```http
+POST /api/v1/repositories/analyze
+Content-Type: application/json
+
+{"path": "/absolute/or/workspace-relative/repo", "languages": ["python", "typescript"]}
+```
+
+`languages` is optional; omit it to parse all supported languages discovered by the inventory scanner.
+
+Response includes per-file symbols and imports, diagnostics, and aggregate summary statistics.
+
+### Running parsing tests
+
+```bash
+pytest tests/test_parsing.py -v
+```
