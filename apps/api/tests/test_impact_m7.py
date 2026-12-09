@@ -24,7 +24,9 @@ def test_direct_and_transitive_dependents_are_reported():
     assert result.transitive_count == 1
     assert result.total_impacted == 3
     assert {item.path for item in result.impacted_files} == {
-        "src/service.py", "src/api.py", "src/other.py"
+        "src/service.py",
+        "src/api.py",
+        "src/other.py",
     }
 
 

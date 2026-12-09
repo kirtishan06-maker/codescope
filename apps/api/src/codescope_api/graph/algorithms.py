@@ -9,7 +9,7 @@ Adjacency = dict[str, set[str]]
 
 
 def adjacency(nodes: Iterable[str], edges: Iterable[tuple[str, str]]) -> Adjacency:
-    result = {n: set() for n in nodes}
+    result: Adjacency = {n: set() for n in nodes}
     for a, b in edges:
         result.setdefault(a, set()).add(b)
         result.setdefault(b, set())
@@ -31,7 +31,7 @@ def reachable(
         return []
     seen = {start}
     q = deque([(start, 0)])
-    order = []
+    order: list[str] = []
     while q:
         cur, depth = q.popleft()
         if depth >= max_depth:
@@ -47,9 +47,9 @@ def reachable(
 def dfs_preorder(graph: Adjacency, start: str) -> list[str]:
     if start not in graph:
         return []
-    seen = set()
-    out = []
-    stack = [start]
+    seen: set[str] = set()
+    out: list[str] = []
+    stack: list[str] = [start]
     while stack:
         n = stack.pop()
         if n in seen:
@@ -62,13 +62,13 @@ def dfs_preorder(graph: Adjacency, start: str) -> list[str]:
 
 def tarjan_scc(graph: Adjacency) -> list[list[str]]:
     index = 0
-    stack = []
-    on_stack = set()
-    indices = {}
-    low = {}
-    components = []
+    stack: list[str] = []
+    on_stack: set[str] = set()
+    indices: dict[str, int] = {}
+    low: dict[str, int] = {}
+    components: list[list[str]] = []
 
-    def visit(v: str):
+    def visit(v: str) -> None:
         nonlocal index
         indices[v] = low[v] = index
         index += 1
@@ -81,7 +81,7 @@ def tarjan_scc(graph: Adjacency) -> list[list[str]]:
             elif w in on_stack:
                 low[v] = min(low[v], indices[w])
         if low[v] == indices[v]:
-            comp = []
+            comp: list[str] = []
             while True:
                 w = stack.pop()
                 on_stack.remove(w)

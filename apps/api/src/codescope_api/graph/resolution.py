@@ -1,4 +1,3 @@
-
 """Conservative import resolution helpers with explicit confidence labels."""
 
 from __future__ import annotations
@@ -66,11 +65,7 @@ def resolve_candidates(
         base = PurePosixPath(importer).parent
         raw = module
 
-        roots = (
-            [PurePosixPath(".")]
-            if not raw.startswith(".")
-            else [base]
-        )
+        roots = [PurePosixPath(".")] if not raw.startswith(".") else [base]
 
         stem = str((roots[0] / raw).as_posix()).replace("\\", "/")
 

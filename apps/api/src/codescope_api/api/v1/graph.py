@@ -19,7 +19,7 @@ def analyze(request: GraphRequest) -> GraphResponse:
 
 
 @router.post("/reachability")
-def reachability(payload: dict):
+def reachability(payload: dict[str, object]) -> dict[str, object]:
     start = payload.get("start")
     if not isinstance(start, str) or not start:
         raise HTTPException(status_code=422, detail="start is required")

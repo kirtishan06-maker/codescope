@@ -6,12 +6,16 @@ from .models import GraphEdge, GraphNode, ImportRecord
 from .resolution import normalize_repo_path
 
 
-def build_graph(files: list[str], imports: list[ImportRecord], include_external: bool = True):
+def build_graph(
+    files: list[str],
+    imports: list[ImportRecord],
+    include_external: bool = True,
+) -> tuple[list[GraphNode], list[GraphEdge]]:
     normalized = sorted({normalize_repo_path(p) for p in files})
     nodes = {
         p: GraphNode(id=p, kind="file", label=p.rsplit("/", 1)[-1], path=p) for p in normalized
     }
-    edges = []
+    edges: list[GraphEdge] = []
     for record in imports:
         src = normalize_repo_path(record.source)
         if src not in nodes:

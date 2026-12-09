@@ -50,7 +50,6 @@ export function RepositoryWorkbench({ mode }: { mode: Mode }) {
       // Restoring persisted tab state is intentional; this effect synchronizes with sessionStorage.
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setPath(saved.path);
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setAnalysis(saved.analysis);
     }
   }, []);
