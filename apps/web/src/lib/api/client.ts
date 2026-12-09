@@ -1,7 +1,6 @@
-import { getApiBaseUrl } from "@/lib/config";
+﻿import { getApiBaseUrl } from "@/lib/config";
 
 export type ApiErrorKind = "offline" | "http_error" | "malformed_response";
-
 export type ApiResult<T> =
   | { ok: true; status: number; data: T }
   | { ok: false; kind: "offline"; message: string }
@@ -11,16 +10,16 @@ export type ApiResult<T> =
 export interface RequestOptions {
   signal?: AbortSignal;
   timeoutMs?: number;
+  method?: "GET" | "POST";
+  body?: unknown;
 }
 
-const DEFAULT_TIMEOUT_MS = 5000;
+const DEFAULT_TIMEOUT_MS = 15000;
 
 function extractDetail(payload: unknown): string | null {
-  if (typeof payload !== "object" || payload === null) {
-    return null;
-  }
+  if (typeof payload !== "object" || payload === null) return null;
   const detail = (payload as Record<string, unknown>).detail;
-  return typeof detail === "string" && detail.trim().length > 0 ? detail.trim() : null;
+  return typeof detail === "string" && detail.trim() ? detail.trim() : null;
 }
 
 export async function requestJson<T>(
@@ -30,20 +29,14 @@ export async function requestJson<T>(
 ): Promise<ApiResult<T>> {
   const baseUrl = getApiBaseUrl();
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-  const url = `${baseUrl}${normalizedPath}`;
-
   const timeoutController = new AbortController();
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   let timedOut = false;
-
   const timer = setTimeout(() => {
     timedOut = true;
     timeoutController.abort();
   }, timeoutMs);
-
-  const onCallerAbort = () => {
-    timeoutController.abort();
-  };
+  const onCallerAbort = () => timeoutController.abort();
 
   if (options.signal) {
     if (options.signal.aborted) {
@@ -54,11 +47,14 @@ export async function requestJson<T>(
   }
 
   try {
-    const response = await fetch(url, {
-      method: "GET",
+    const method = options.method ?? "GET";
+    const response = await fetch(`${baseUrl}${normalizedPath}`, {
+      method,
       headers: {
         Accept: "application/json",
+        ...(options.body !== undefined ? { "Content-Type": "application/json" } : {}),
       },
+      ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
       cache: "no-store",
       signal: timeoutController.signal,
     });
@@ -66,64 +62,40 @@ export async function requestJson<T>(
     if (!response.ok) {
       let detail: string | null = null;
       try {
-        const errorBody: unknown = await response.json();
-        detail = extractDetail(errorBody);
+        detail = extractDetail(await response.json());
       } catch {
-        // Non-JSON error bodies are expected for some proxy or server errors.
+        // Non-JSON error bodies are possible for proxies and server errors.
       }
-      const statusLabel = response.statusText ? ` ${response.statusText}` : "";
       return {
         ok: false,
         kind: "http_error",
         status: response.status,
-        message: detail ?? `Backend returned HTTP ${response.status}${statusLabel}.`,
+        message: detail ?? `Backend returned HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ""}.`,
       };
     }
 
-    let rawPayload: unknown;
+    let payload: unknown;
     try {
-      rawPayload = await response.json();
+      payload = await response.json();
     } catch {
-      return {
-        ok: false,
-        kind: "malformed_response",
-        status: response.status,
-        message: "Backend responded with invalid JSON.",
-      };
+      return { ok: false, kind: "malformed_response", status: response.status, message: "Backend responded with invalid JSON." };
     }
-
-    if (!validate(rawPayload)) {
-      return {
-        ok: false,
-        kind: "malformed_response",
-        status: response.status,
-        message: "Backend response did not match the expected schema.",
-      };
+    if (!validate(payload)) {
+      return { ok: false, kind: "malformed_response", status: response.status, message: "Backend response did not match the expected schema." };
     }
-
-    return {
-      ok: true,
-      status: response.status,
-      data: rawPayload,
-    };
-  } catch (error: unknown) {
-    if (options.signal?.aborted) {
-      throw error;
-    }
-    if (timedOut) {
-      return {
-        ok: false,
-        kind: "offline",
-        message: `Backend request timed out after ${timeoutMs}ms (${baseUrl}).`,
-      };
-    }
+    return { ok: true, status: response.status, data: payload };
+  } catch {
+    if (options.signal?.aborted) throw new DOMException("Request aborted", "AbortError");
     return {
       ok: false,
       kind: "offline",
-      message: `Unable to reach backend at ${baseUrl}. Ensure the API server is running and CORS allows this origin.`,
+      message: timedOut
+        ? `Backend request timed out after ${timeoutMs}ms (${baseUrl}).`
+        : `Unable to reach backend at ${baseUrl}. Check that the API is running and CORS permits this origin.`,
     };
   } finally {
     clearTimeout(timer);
     options.signal?.removeEventListener("abort", onCallerAbort);
   }
 }
+

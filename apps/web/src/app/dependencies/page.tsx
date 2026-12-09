@@ -1,21 +1,5 @@
-import type { Metadata } from "next";
-import { PlaceholderSection } from "@/components/ui/placeholder-section";
+﻿import type { Metadata } from "next";
+import { RepositoryWorkbench } from "@/components/workbench/repository-workbench";
+export const metadata: Metadata = { title: "Dependency Analysis" };
+export default function DependenciesPage() { return <RepositoryWorkbench mode="dependencies" />; }
 
-export const metadata: Metadata = {
-  title: "Dependency Analysis",
-};
-
-export default function DependenciesPage() {
-  return (
-    <PlaceholderSection
-      title="Dependency Analysis"
-      milestoneLabel="Upcoming Milestone"
-      summary="Inspect syntax-aware symbols, typed dependency edges, cycles, and topological ordering."
-      capabilities={[
-        "Tree-sitter symbol extraction across modules, classes, and functions.",
-        "Strongly connected components (SCC) and dependency cycle detection.",
-        "Topological ordering and structural fan-in/fan-out inspection.",
-      ]}
-    />
-  );
-}
