@@ -1,7 +1,8 @@
-﻿ "use client";
+ "use client";
 
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
+import { AnalysisJobsPanel } from "@/components/workbench/analysis-jobs-panel";
 import {
   analyzeGraph, analyzeImpact, analyzeRepository,
   type GraphResult, type ImpactResult, type RepositoryAnalysis,
@@ -63,6 +64,16 @@ export function RepositoryWorkbench({ mode }: { mode: Mode }) {
     setChanged("");
     setError("");
     setNotice("Workspace cleared for this browser tab.");
+  }
+  function handleBackgroundAnalysisLoaded(loadedPath: string, loadedAnalysis: RepositoryAnalysis) {
+    setPath(loadedPath);
+    setAnalysis(loadedAnalysis);
+    setGraph(null);
+    setImpact(null);
+    setChanged("");
+    setError("");
+    saveWorkspace(loadedPath, loadedAnalysis);
+    setNotice("Analysis loaded into the current workspace.");
   }
   const diagnostics = useMemo(() => analysis?.files.reduce((sum, f) => sum + f.diagnostics.length, 0) ?? 0, [analysis]);
 
@@ -129,6 +140,7 @@ export function RepositoryWorkbench({ mode }: { mode: Mode }) {
       </form>
     </Panel>}
 
+    {mode === "repositories" && <AnalysisJobsPanel path={path} onLoaded={handleBackgroundAnalysisLoaded} />}
     {mode !== "repositories" && !analysis && <Panel title="No analyzed repository"><p className="text-sm text-slate-600 dark:text-slate-300">Analyze a repository first. The result is kept in this browser tabâ€™s session storage.</p><Link className="mt-3 inline-block text-indigo-600 underline" href="/repositories">Go to Repositories</Link></Panel>}
 
     {analysis && <Panel title={`Current workspace: ${analysis.root_name}`}>

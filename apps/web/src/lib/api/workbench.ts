@@ -194,6 +194,111 @@ export function analyzeImpact(analysis: RepositoryAnalysis, changedFiles: string
   });
 }
 
+export interface AnalysisJob {
+  id: string;
+  repository_name: string;
+  status: "queued" | "running" | "completed" | "failed";
+  analysis_data: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface AnalysisJobAccepted {
+  id: string;
+  repository_name: string;
+  status: "queued";
+  created_at: string;
+  status_url: string;
+}
+
+export interface AnalysisHistory {
+  id: string;
+  repository_name: string;
+  status: string;
+  analysis_data: Record<string, unknown>;
+  created_at: string;
+}
+
+function isJobAccepted(v: unknown): v is AnalysisJobAccepted {
+  return object(v) &&
+    string(v.id) &&
+    string(v.repository_name) &&
+    v.status === "queued" &&
+    string(v.created_at) &&
+    string(v.status_url);
+}
+
+function isAnalysisJob(v: unknown): v is AnalysisJob {
+  return object(v) &&
+    string(v.id) &&
+    string(v.repository_name) &&
+    ["queued", "running", "completed", "failed"].includes(String(v.status)) &&
+    object(v.analysis_data) &&
+    string(v.created_at);
+}
+
+function isHistoryEntry(v: unknown): v is AnalysisHistory {
+  return object(v) &&
+    string(v.id) &&
+    string(v.repository_name) &&
+    string(v.status) &&
+    object(v.analysis_data) &&
+    string(v.created_at);
+}
+
+function isHistoryList(v: unknown): v is AnalysisHistory[] {
+  return Array.isArray(v) && v.every(isHistoryEntry);
+}
+
+export function submitAnalysisJob(
+  path: string,
+  options?: RequestOptions,
+): Promise<ApiResult<AnalysisJobAccepted>> {
+  return requestJson(
+    "/api/v1/jobs",
+    isJobAccepted,
+    {
+      ...options,
+      method: "POST",
+      body: { path },
+      timeoutMs: options?.timeoutMs ?? 30000,
+    },
+  );
+}
+
+export function getAnalysisJob(
+  id: string,
+  options?: RequestOptions,
+): Promise<ApiResult<AnalysisJob>> {
+  return requestJson(
+    `/api/v1/jobs/${encodeURIComponent(id)}`,
+    isAnalysisJob,
+    options,
+  );
+}
+
+export function listAnalysisHistory(
+  limit = 20,
+  options?: RequestOptions,
+): Promise<ApiResult<AnalysisHistory[]>> {
+  return requestJson(
+    `/api/v1/history?limit=${limit}`,
+    isHistoryList,
+    options,
+  );
+}
+
+export function getAnalysisHistory(
+  id: string,
+  options?: RequestOptions,
+): Promise<ApiResult<AnalysisHistory>> {
+  return requestJson(
+    `/api/v1/history/${encodeURIComponent(id)}`,
+    isHistoryEntry,
+    options,
+  );
+}
+
+
 
 
 
