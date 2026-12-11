@@ -1,5 +1,4 @@
 ﻿
-
 import { requestJson, type ApiResult, type RequestOptions } from "@/lib/api/client";
 
 export interface ParsedImport {
@@ -104,6 +103,28 @@ export interface SymbolSearchResponse {
   repository: string;
   query: string;
   total_matches: number;
+  results: RepositorySymbol[];
+}
+
+/**
+ * M15 repository symbol browsing API types.
+ */
+export interface SymbolBrowseRequest {
+  path: string;
+  query?: string | null;
+  kind?: string | null;
+  language?: string | null;
+  file_path?: string | null;
+  page?: number;
+  page_size?: number;
+}
+
+export interface SymbolBrowseResponse {
+  repository: string;
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
   results: RepositorySymbol[];
 }
 
@@ -290,6 +311,24 @@ export function isSymbolSearchResponse(
   );
 }
 
+/**
+ * M15 paginated symbol-browse response validator.
+ */
+export function isSymbolBrowseResponse(
+  v: unknown,
+): v is SymbolBrowseResponse {
+  return (
+    object(v) &&
+    string(v.repository) &&
+    number(v.total) &&
+    number(v.page) &&
+    number(v.page_size) &&
+    number(v.total_pages) &&
+    Array.isArray(v.results) &&
+    v.results.every(isRepositorySymbol)
+  );
+}
+
 export function analyzeRepository(
   path: string,
   options?: RequestOptions,
@@ -316,6 +355,39 @@ export function searchRepositorySymbols(
       ...options,
       method: "POST",
       body: payload,
+      timeoutMs: options?.timeoutMs ?? 120000,
+    },
+  );
+}
+
+/**
+ * Browse repository symbols using the M15 endpoint.
+ *
+ * Supports optional filters and bounded pagination.
+ */
+export function browseRepositorySymbols(
+  payload: SymbolBrowseRequest,
+  options?: RequestOptions,
+): Promise<ApiResult<SymbolBrowseResponse>> {
+  const page = Number.isFinite(payload.page)
+    ? Math.max(1, Math.trunc(payload.page ?? 1))
+    : 1;
+
+  const pageSize = Number.isFinite(payload.page_size)
+    ? Math.min(200, Math.max(1, Math.trunc(payload.page_size ?? 50)))
+    : 50;
+
+  return requestJson(
+    "/api/v1/repositories/symbols",
+    isSymbolBrowseResponse,
+    {
+      ...options,
+      method: "POST",
+      body: {
+        ...payload,
+        page,
+        page_size: pageSize,
+      },
       timeoutMs: options?.timeoutMs ?? 120000,
     },
   );

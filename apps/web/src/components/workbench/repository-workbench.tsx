@@ -1,4 +1,4 @@
-
+﻿
 
 "use client";
 
@@ -12,6 +12,7 @@ import {
 import Link from "next/link";
 import { AnalysisJobsPanel } from "@/components/workbench/analysis-jobs-panel";
 import { SymbolReferencePanel } from "@/components/workbench/symbol-reference-panel";
+import SymbolExplorerPanel from "@/components/workbench/symbol-explorer-panel";
 import {
   analyzeGraph,
   analyzeImpact,
@@ -144,7 +145,7 @@ function SymbolResult({ symbol }: { symbol: RepositorySymbol }) {
             Line {symbol.start_line}
             {symbol.end_line !== undefined &&
             symbol.end_line !== symbol.start_line
-              ? `–${symbol.end_line}`
+              ? `â€“${symbol.end_line}`
               : ""}
           </span>
         )}
@@ -438,7 +439,7 @@ export function RepositoryWorkbench({
     <div className="mx-auto w-full max-w-6xl space-y-6">
       <header>
         <p className="text-sm font-medium uppercase tracking-wide text-indigo-600">
-          CodeScope · Milestone 14
+          CodeScope Â· Milestone 14
         </p>
 
         <h1 className="mt-1 text-3xl font-bold tracking-tight">
@@ -493,7 +494,7 @@ export function RepositoryWorkbench({
               disabled={busy || symbolBusy}
               className="rounded-lg bg-indigo-600 px-4 py-2 font-medium text-white disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {busy ? "Analyzing…" : "Analyze repository"}
+              {busy ? "Analyzingâ€¦" : "Analyze repository"}
             </button>
           </form>
         </Panel>
@@ -510,7 +511,7 @@ export function RepositoryWorkbench({
         <Panel title="No analyzed repository">
           <p className="text-sm text-slate-600 dark:text-slate-300">
             Analyze a repository first. The result is kept in
-            this browser tab’s session storage.
+            this browser tabâ€™s session storage.
           </p>
 
           <Link
@@ -559,14 +560,14 @@ export function RepositoryWorkbench({
                 href="/dependencies"
                 className="rounded-lg border px-4 py-2 text-sm dark:border-slate-700"
               >
-                Explore dependencies →
+                Explore dependencies â†’
               </Link>
 
               <Link
                 href="/impact"
                 className="rounded-lg border px-4 py-2 text-sm dark:border-slate-700"
               >
-                Run impact analysis →
+                Run impact analysis â†’
               </Link>
             </div>
           )}
@@ -575,7 +576,7 @@ export function RepositoryWorkbench({
 
       {/* M13 Symbol Search */}
       {mode === "repositories" && analysis && (
-        <Panel title="M13 · Symbol search">
+        <Panel title="M13 Â· Symbol search">
           <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">
             Search parsed repository symbols by name, with
             optional kind, language, and file-path filters.
@@ -668,7 +669,7 @@ export function RepositoryWorkbench({
               disabled={symbolBusy || busy}
               className="rounded-lg bg-indigo-600 px-4 py-2 font-medium text-white disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {symbolBusy ? "Searching…" : "Search symbols"}
+              {symbolBusy ? "Searchingâ€¦" : "Search symbols"}
             </button>
           </form>
 
@@ -718,6 +719,11 @@ export function RepositoryWorkbench({
       {/* M14 Symbol Reference Search */}
       {mode === "repositories" && analysis && (
         <SymbolReferencePanel path={path} />
+      )}
+
+      {/* M15 Symbol Explorer */}
+      {mode === "repositories" && analysis && (
+        <SymbolExplorerPanel repositoryPath={path} />
       )}
 
       {mode === "repositories" && analysis && (
@@ -787,7 +793,7 @@ export function RepositoryWorkbench({
             disabled={busy || symbolBusy}
             className="rounded-lg bg-indigo-600 px-4 py-2 font-medium text-white disabled:opacity-60"
           >
-            {busy ? "Calculating…" : "Analyze dependency graph"}
+            {busy ? "Calculatingâ€¦" : "Analyze dependency graph"}
           </button>
 
           {graph && (
@@ -804,7 +810,7 @@ export function RepositoryWorkbench({
                   <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
                     {graph.cycles.map((cycle, i) => (
                       <li key={i} className="break-all">
-                        {cycle.join(" → ")}
+                        {cycle.join(" â†’ ")}
                       </li>
                     ))}
                   </ul>
@@ -855,7 +861,7 @@ export function RepositoryWorkbench({
               disabled={busy || symbolBusy}
               className="rounded-lg bg-indigo-600 px-4 py-2 font-medium text-white disabled:opacity-60"
             >
-              {busy ? "Calculating…" : "Calculate change impact"}
+              {busy ? "Calculatingâ€¦" : "Calculate change impact"}
             </button>
           </form>
 
@@ -939,3 +945,4 @@ export function RepositoryWorkbench({
     </div>
   );
 }
+

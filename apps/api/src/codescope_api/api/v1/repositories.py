@@ -1,5 +1,6 @@
 
 
+"
 """Version 1 endpoints for local repository ingestion and analysis."""
 
 import re
@@ -55,6 +56,29 @@ class SymbolSearchResponse(BaseModel):
     repository: str
     query: str
     total_matches: int
+    results: list[Symbol]
+
+
+class SymbolBrowseRequest(BaseModel):
+    """Request payload for browsing extracted repository symbols."""
+
+    path: str = Field(min_length=1, max_length=1024)
+    query: str | None = Field(default=None, max_length=128)
+    kind: SymbolKind | None = None
+    language: str | None = Field(default=None, max_length=32)
+    file_path: str | None = Field(default=None, max_length=256)
+    page: int = Field(default=1, ge=1)
+    page_size: int = Field(default=50, ge=1, le=200)
+
+
+class SymbolBrowseResponse(BaseModel):
+    """Paginated response containing repository symbol definitions."""
+
+    repository: str
+    total: int
+    page: int
+    page_size: int
+    total_pages: int
     results: list[Symbol]
 
 
@@ -165,6 +189,99 @@ def create_repository_inventory(
         IngestionLimitExceededError,
     ) as exc:
         raise _map_ingestion_errors(exc) from exc
+
+
+@router.post(
+    "/symbols",
+    response_model=SymbolBrowseResponse,
+    summary="Browse extracted repository symbol definitions",
+)
+def browse_repository_symbols(
+    payload: SymbolBrowseRequest,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> SymbolBrowseResponse:
+    """Return a filtered, deterministically ordered, paginated symbol inventory."""
+
+    if settings.codescope_workspace_root is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Repository workspace root is not configured.",
+        )
+
+    try:
+        analysis = ParsingService().analyze_repository(
+            payload.path,
+            limits=_inventory_limits(settings),
+            allowed_roots=[settings.codescope_workspace_root],
+        )
+    except (
+        WorkspaceNotConfiguredError,
+        RepositoryBoundaryError,
+        RepositoryNotFoundError,
+        InvalidRepositoryRootError,
+        IngestionLimitExceededError,
+    ) as exc:
+        raise _map_ingestion_errors(exc) from exc
+
+    query = (payload.query or "").strip().casefold()
+
+    language_filter = (
+        payload.language.strip().casefold()
+        if payload.language and payload.language.strip()
+        else None
+    )
+
+    path_filter = (
+        payload.file_path.replace("\\", "/").strip().casefold()
+        if payload.file_path and payload.file_path.strip()
+        else None
+    )
+
+    matches: list[Symbol] = []
+
+    for file in analysis.files:
+        normalized_path = file.relative_path.replace("\\", "/").casefold()
+
+        if path_filter and path_filter not in normalized_path:
+            continue
+
+        if language_filter and file.language.casefold() != language_filter:
+            continue
+
+        for symbol in file.symbols:
+            if payload.kind and symbol.kind != payload.kind:
+                continue
+
+            if query and not (
+                query in symbol.name.casefold()
+                or query in symbol.qualified_name.casefold()
+            ):
+                continue
+
+            matches.append(symbol)
+
+    matches.sort(
+        key=lambda symbol: (
+            symbol.relative_path.casefold(),
+            symbol.start_line,
+            symbol.qualified_name.casefold(),
+            symbol.kind.value if hasattr(symbol.kind, "value") else str(symbol.kind),
+        )
+    )
+
+    total = len(matches)
+    start = (payload.page - 1) * payload.page_size
+    results = matches[start : start + payload.page_size]
+    total_pages = (total + payload.page_size - 1) // payload.page_size
+
+    return SymbolBrowseResponse(
+        repository=analysis.root_name,
+        total=total,
+        page=payload.page,
+        page_size=payload.page_size,
+        total_pages=total_pages,
+        results=results,
+    )
 
 
 @router.post(
