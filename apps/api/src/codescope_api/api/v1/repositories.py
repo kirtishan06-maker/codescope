@@ -1,6 +1,9 @@
 
+
 """Version 1 endpoints for local repository ingestion and analysis."""
 
+import re
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -22,6 +25,7 @@ from codescope_api.parsing import (
     ParsingService,
     RepositoryAnalysis,
 )
+from codescope_api.parsing.languages import is_parseable
 from codescope_api.parsing.models import Symbol, SymbolKind
 
 router = APIRouter(prefix="/repositories", tags=["repositories"])
@@ -52,6 +56,32 @@ class SymbolSearchResponse(BaseModel):
     query: str
     total_matches: int
     results: list[Symbol]
+
+
+class SymbolReferenceRequest(BaseModel):
+    """Request payload for lexical symbol-reference search."""
+
+    path: str = Field(min_length=1, max_length=1024)
+    query: str = Field(min_length=1, max_length=128)
+    limit: int = Field(default=100, ge=1, le=500)
+
+
+class SymbolReference(BaseModel):
+    """One lexical occurrence of a symbol identifier."""
+
+    relative_path: str
+    line: int
+    column: int
+    context: str
+
+
+class SymbolReferenceResponse(BaseModel):
+    """Response containing lexical symbol-reference matches."""
+
+    query: str
+    total_matches: int
+    truncated: bool
+    references: list[SymbolReference]
 
 
 def _inventory_limits(settings: Settings) -> IngestionLimits:
@@ -178,11 +208,8 @@ def search_repository_symbols(
         )
 
     language_filter = (
-        payload.language.casefold()
-        if payload.language
-        else None
+        payload.language.casefold() if payload.language else None
     )
-
     path_filter = (
         payload.file_path.replace("\\", "/").casefold()
         if payload.file_path
@@ -230,6 +257,105 @@ def search_repository_symbols(
         query=payload.query.strip(),
         total_matches=len(matches),
         results=matches[: payload.limit],
+    )
+
+
+@router.post(
+    "/search-references",
+    response_model=SymbolReferenceResponse,
+    summary="Find lexical references to an identifier in a repository",
+)
+def search_symbol_references(
+    payload: SymbolReferenceRequest,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> SymbolReferenceResponse:
+    """Find identifier-token occurrences in supported source files.
+
+    This is lexical matching, not semantic reference resolution. It may include
+    definitions, comments, and strings, and does not infer symbol bindings.
+    """
+
+    if settings.codescope_workspace_root is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Repository workspace root is not configured.",
+        )
+
+    query = payload.query.strip()
+
+    if not re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", query):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Query must be a valid identifier.",
+        )
+
+    try:
+        inventory = scan_repository_inventory(
+            payload.path,
+            limits=_inventory_limits(settings),
+            allowed_roots=[settings.codescope_workspace_root],
+        )
+    except (
+        WorkspaceNotConfiguredError,
+        RepositoryBoundaryError,
+        RepositoryNotFoundError,
+        InvalidRepositoryRootError,
+        IngestionLimitExceededError,
+    ) as exc:
+        raise _map_ingestion_errors(exc) from exc
+
+    # Use the validated inventory root rather than resolving the request path
+    # independently. Each discovered file is read only after inventory checks.
+    root = Path(payload.path).resolve()
+    token_pattern = re.compile(
+        rf"(?<![A-Za-z0-9_$]){re.escape(query)}(?![A-Za-z0-9_$])"
+    )
+
+    references: list[SymbolReference] = []
+    total_matches = 0
+
+    for discovered in inventory.files:
+        if not is_parseable(discovered.language):
+            continue
+
+        source_path = (root / discovered.relative_path).resolve()
+
+        # Guard against paths escaping the validated repository root.
+        try:
+            source_path.relative_to(root)
+        except ValueError:
+            continue
+
+        try:
+            source_text = source_path.read_text(
+                encoding="utf-8",
+                errors="replace",
+            )
+        except OSError:
+            continue
+
+        for line_number, line_text in enumerate(
+            source_text.splitlines(),
+            start=1,
+        ):
+            for match in token_pattern.finditer(line_text):
+                total_matches += 1
+
+                if len(references) < payload.limit:
+                    references.append(
+                        SymbolReference(
+                            relative_path=discovered.relative_path,
+                            line=line_number,
+                            column=match.start() + 1,
+                            context=line_text.strip()[:300],
+                        )
+                    )
+
+    return SymbolReferenceResponse(
+        query=query,
+        total_matches=total_matches,
+        truncated=total_matches > payload.limit,
+        references=references,
     )
 
 

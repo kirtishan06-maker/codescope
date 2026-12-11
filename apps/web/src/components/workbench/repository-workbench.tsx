@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import {
@@ -10,6 +11,7 @@ import {
 } from "react";
 import Link from "next/link";
 import { AnalysisJobsPanel } from "@/components/workbench/analysis-jobs-panel";
+import { SymbolReferencePanel } from "@/components/workbench/symbol-reference-panel";
 import {
   analyzeGraph,
   analyzeImpact,
@@ -222,6 +224,7 @@ export function RepositoryWorkbench({
     setChanged("");
     setError("");
     setSymbolResults(null);
+    setSymbolTotal(0);
     setSymbolError("");
     saveWorkspace(loadedPath, loadedAnalysis);
     setNotice("Analysis loaded into the current workspace.");
@@ -238,11 +241,15 @@ export function RepositoryWorkbench({
 
   async function runRepositoryAnalysis(event: FormEvent) {
     event.preventDefault();
+
+    if (busy || symbolBusy) return;
+
     setError("");
     setNotice("");
     setGraph(null);
     setImpact(null);
     setSymbolResults(null);
+    setSymbolTotal(0);
 
     if (!path.trim()) {
       setError(
@@ -280,6 +287,9 @@ export function RepositoryWorkbench({
 
   async function runSymbolSearch(event: FormEvent) {
     event.preventDefault();
+
+    if (busy || symbolBusy) return;
+
     setSymbolError("");
     setSymbolNotice("");
     setSymbolResults(null);
@@ -330,7 +340,7 @@ export function RepositoryWorkbench({
   }
 
   async function runGraph() {
-    if (!analysis) return;
+    if (!analysis || busy || symbolBusy) return;
 
     setBusy(true);
     setError("");
@@ -359,7 +369,8 @@ export function RepositoryWorkbench({
 
   async function runImpact(event: FormEvent) {
     event.preventDefault();
-    if (!analysis) return;
+
+    if (!analysis || busy || symbolBusy) return;
 
     const changedFiles = [
       ...new Set(
@@ -427,7 +438,7 @@ export function RepositoryWorkbench({
     <div className="mx-auto w-full max-w-6xl space-y-6">
       <header>
         <p className="text-sm font-medium uppercase tracking-wide text-indigo-600">
-          CodeScope · Milestone 13
+          CodeScope · Milestone 14
         </p>
 
         <h1 className="mt-1 text-3xl font-bold tracking-tight">
@@ -479,7 +490,7 @@ export function RepositoryWorkbench({
             </p>
 
             <button
-              disabled={busy}
+              disabled={busy || symbolBusy}
               className="rounded-lg bg-indigo-600 px-4 py-2 font-medium text-white disabled:cursor-not-allowed disabled:opacity-60"
             >
               {busy ? "Analyzing…" : "Analyze repository"}
@@ -654,7 +665,7 @@ export function RepositoryWorkbench({
             </label>
 
             <button
-              disabled={symbolBusy}
+              disabled={symbolBusy || busy}
               className="rounded-lg bg-indigo-600 px-4 py-2 font-medium text-white disabled:cursor-not-allowed disabled:opacity-60"
             >
               {symbolBusy ? "Searching…" : "Search symbols"}
@@ -702,6 +713,11 @@ export function RepositoryWorkbench({
             </div>
           )}
         </Panel>
+      )}
+
+      {/* M14 Symbol Reference Search */}
+      {mode === "repositories" && analysis && (
+        <SymbolReferencePanel path={path} />
       )}
 
       {mode === "repositories" && analysis && (
@@ -768,7 +784,7 @@ export function RepositoryWorkbench({
 
           <button
             onClick={runGraph}
-            disabled={busy}
+            disabled={busy || symbolBusy}
             className="rounded-lg bg-indigo-600 px-4 py-2 font-medium text-white disabled:opacity-60"
           >
             {busy ? "Calculating…" : "Analyze dependency graph"}
@@ -836,7 +852,7 @@ export function RepositoryWorkbench({
             />
 
             <button
-              disabled={busy}
+              disabled={busy || symbolBusy}
               className="rounded-lg bg-indigo-600 px-4 py-2 font-medium text-white disabled:opacity-60"
             >
               {busy ? "Calculating…" : "Calculate change impact"}

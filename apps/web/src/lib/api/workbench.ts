@@ -1,4 +1,5 @@
 ﻿
+
 import { requestJson, type ApiResult, type RequestOptions } from "@/lib/api/client";
 
 export interface ParsedImport {
@@ -327,7 +328,10 @@ function normalizePath(path: string): string {
     if (!part || part === ".") continue;
 
     if (part === "..") {
-      stack.pop();
+      // Do not pop beyond the normalized root.
+      if (stack.length > 0) {
+        stack.pop();
+      }
     } else {
       stack.push(part);
     }
@@ -562,8 +566,12 @@ export function listAnalysisHistory(
   limit = 20,
   options?: RequestOptions,
 ): Promise<ApiResult<AnalysisHistory[]>> {
+  const safeLimit = Number.isFinite(limit)
+    ? Math.min(100, Math.max(1, Math.trunc(limit)))
+    : 20;
+
   return requestJson(
-    `/api/v1/history?limit=${limit}`,
+    `/api/v1/history?limit=${safeLimit}`,
     isHistoryList,
     options,
   );
@@ -577,5 +585,70 @@ export function getAnalysisHistory(
     `/api/v1/history/${encodeURIComponent(id)}`,
     isHistoryEntry,
     options,
+  );
+}
+
+/**
+ * M14 lexical symbol-reference search result.
+ *
+ * These are textual identifier occurrences, not guaranteed semantic
+ * references resolved by a language compiler.
+ */
+export interface SymbolReference {
+  relative_path: string;
+  line: number;
+  column: number;
+  context: string;
+}
+
+export interface SymbolReferenceResponse {
+  query: string;
+  total_matches: number;
+  truncated: boolean;
+  references: SymbolReference[];
+}
+
+function isSymbolReference(v: unknown): v is SymbolReference {
+  return (
+    object(v) &&
+    string(v.relative_path) &&
+    number(v.line) &&
+    number(v.column) &&
+    string(v.context)
+  );
+}
+
+function isSymbolReferenceResponse(
+  v: unknown,
+): v is SymbolReferenceResponse {
+  return (
+    object(v) &&
+    string(v.query) &&
+    number(v.total_matches) &&
+    boolean(v.truncated) &&
+    Array.isArray(v.references) &&
+    v.references.every(isSymbolReference)
+  );
+}
+
+export function searchSymbolReferences(
+  path: string,
+  query: string,
+  limit = 100,
+  options?: RequestOptions,
+): Promise<ApiResult<SymbolReferenceResponse>> {
+  const safeLimit = Number.isFinite(limit)
+    ? Math.min(500, Math.max(1, Math.trunc(limit)))
+    : 100;
+
+  return requestJson(
+    "/api/v1/repositories/search-references",
+    isSymbolReferenceResponse,
+    {
+      ...options,
+      method: "POST",
+      body: { path, query, limit: safeLimit },
+      timeoutMs: options?.timeoutMs ?? 60000,
+    },
   );
 }
