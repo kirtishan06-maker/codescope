@@ -1,3 +1,4 @@
+
 """Version 1 endpoints for local repository ingestion and analysis."""
 
 from typing import Annotated
@@ -16,7 +17,12 @@ from codescope_api.ingestion import (
     WorkspaceNotConfiguredError,
     scan_repository_inventory,
 )
-from codescope_api.parsing import AnalyzeRepositoryRequest, ParsingService, RepositoryAnalysis
+from codescope_api.parsing import (
+    AnalyzeRepositoryRequest,
+    ParsingService,
+    RepositoryAnalysis,
+)
+from codescope_api.parsing.models import Symbol, SymbolKind
 
 router = APIRouter(prefix="/repositories", tags=["repositories"])
 
@@ -27,7 +33,30 @@ class RepositoryInventoryRequest(BaseModel):
     path: str = Field(min_length=1, max_length=1024)
 
 
+class SymbolSearchRequest(BaseModel):
+    """Request payload for searching extracted repository symbols."""
+
+    path: str = Field(min_length=1, max_length=1024)
+    query: str = Field(min_length=1, max_length=128)
+    exact: bool = False
+    kind: SymbolKind | None = None
+    language: str | None = Field(default=None, max_length=32)
+    file_path: str | None = Field(default=None, max_length=256)
+    limit: int = Field(default=100, ge=1, le=500)
+
+
+class SymbolSearchResponse(BaseModel):
+    """Response containing matching repository symbols."""
+
+    repository: str
+    query: str
+    total_matches: int
+    results: list[Symbol]
+
+
 def _inventory_limits(settings: Settings) -> IngestionLimits:
+    """Build repository ingestion limits from application settings."""
+
     return IngestionLimits(
         max_files=settings.ingestion_max_files,
         max_file_size_bytes=settings.ingestion_max_file_size_bytes,
@@ -37,31 +66,38 @@ def _inventory_limits(settings: Settings) -> IngestionLimits:
 
 
 def _map_ingestion_errors(exc: Exception) -> HTTPException:
+    """Translate repository ingestion errors into HTTP responses."""
+
     if isinstance(exc, WorkspaceNotConfiguredError):
         return HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=str(exc),
         )
+
     if isinstance(exc, RepositoryBoundaryError):
         return HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=str(exc),
         )
+
     if isinstance(exc, RepositoryNotFoundError):
         return HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(exc),
         )
+
     if isinstance(exc, InvalidRepositoryRootError):
         return HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(exc),
         )
+
     if isinstance(exc, IngestionLimitExceededError):
         return HTTPException(
             status_code=status.HTTP_413_CONTENT_TOO_LARGE,
             detail=str(exc),
         )
+
     return HTTPException(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         detail="Unexpected ingestion error.",
@@ -78,6 +114,7 @@ def create_repository_inventory(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> RepositoryInventory:
     """Validate repository boundaries and return a deterministic file inventory."""
+
     if settings.codescope_workspace_root is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -101,6 +138,102 @@ def create_repository_inventory(
 
 
 @router.post(
+    "/search-symbols",
+    response_model=SymbolSearchResponse,
+    summary="Search extracted symbols in a local repository",
+)
+def search_repository_symbols(
+    payload: SymbolSearchRequest,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> SymbolSearchResponse:
+    """Search symbols using the existing secure repository analysis pipeline."""
+
+    if settings.codescope_workspace_root is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Repository workspace root is not configured.",
+        )
+
+    try:
+        analysis = ParsingService().analyze_repository(
+            payload.path,
+            limits=_inventory_limits(settings),
+            allowed_roots=[settings.codescope_workspace_root],
+        )
+    except (
+        WorkspaceNotConfiguredError,
+        RepositoryBoundaryError,
+        RepositoryNotFoundError,
+        InvalidRepositoryRootError,
+        IngestionLimitExceededError,
+    ) as exc:
+        raise _map_ingestion_errors(exc) from exc
+
+    query = payload.query.strip().casefold()
+
+    if not query:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Search query cannot contain only whitespace.",
+        )
+
+    language_filter = (
+        payload.language.casefold()
+        if payload.language
+        else None
+    )
+
+    path_filter = (
+        payload.file_path.replace("\\", "/").casefold()
+        if payload.file_path
+        else None
+    )
+
+    matches: list[Symbol] = []
+
+    for file in analysis.files:
+        normalized_path = file.relative_path.replace("\\", "/").casefold()
+
+        if path_filter and path_filter not in normalized_path:
+            continue
+
+        if language_filter and file.language.casefold() != language_filter:
+            continue
+
+        for symbol in file.symbols:
+            if payload.kind and symbol.kind != payload.kind:
+                continue
+
+            searchable = (
+                symbol.name.casefold(),
+                symbol.qualified_name.casefold(),
+            )
+
+            if payload.exact:
+                matched = any(value == query for value in searchable)
+            else:
+                matched = any(query in value for value in searchable)
+
+            if matched:
+                matches.append(symbol)
+
+    matches.sort(
+        key=lambda symbol: (
+            symbol.relative_path.casefold(),
+            symbol.start_line,
+            symbol.qualified_name.casefold(),
+        )
+    )
+
+    return SymbolSearchResponse(
+        repository=analysis.root_name,
+        query=payload.query.strip(),
+        total_matches=len(matches),
+        results=matches[: payload.limit],
+    )
+
+
+@router.post(
     "/analyze",
     response_model=RepositoryAnalysis,
     summary="Parse a local repository and extract symbols and imports",
@@ -115,6 +248,7 @@ def analyze_repository(
     Returns structured symbols, imports, diagnostics, and summary statistics.
     Malformed files produce diagnostics without aborting the whole analysis.
     """
+
     if settings.codescope_workspace_root is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -122,6 +256,7 @@ def analyze_repository(
         )
 
     service = ParsingService()
+
     try:
         return service.analyze_repository(
             payload.path,
